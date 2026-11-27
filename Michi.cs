@@ -20,8 +20,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Gatito de escritorio. Proyecto elaborado por Ctrl + Save Design Studio")]
 [assembly: AssemblyCompany("Ctrl + Save Design Studio")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Ctrl + Save Design Studio. Todos los derechos reservados.")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace CtrlSave.Michi
 {
@@ -478,6 +478,59 @@ namespace CtrlSave.Michi
     // Corazones, "prrr" y "z"
     class Particula { public int tipo; public float x, y, vy, semilla, tam; public double nace, vida; }
 
+    // Cuánto suena la salida de audio de Windows (0 a 1), con el medidor de Core Audio.
+    // Solo lee el nivel de volumen: no graba ni escucha lo que suena.
+    static class Audio
+    {
+        [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerador { }
+
+        [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IMMDeviceEnumerator
+        {
+            [PreserveSig] int EnumAudioEndpoints(int flujo, int estados, out IntPtr lista);
+            [PreserveSig] int GetDefaultAudioEndpoint(int flujo, int rol, out IMMDevice disp);
+        }
+
+        [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IMMDevice
+        {
+            [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr param, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+        }
+
+        [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IAudioMeterInformation
+        {
+            [PreserveSig] int GetPeakValue(out float pico);
+        }
+
+        static IMMDeviceEnumerator enumerador;
+        static IAudioMeterInformation medidor;
+        static DateTime proxBusqueda;
+
+        public static float Pico()
+        {
+            try
+            {
+                // Cada tanto vuelve a pedir el dispositivo por defecto, por si cambiaste de parlantes a auriculares.
+                if (medidor == null || DateTime.Now > proxBusqueda)
+                {
+                    proxBusqueda = DateTime.Now.AddSeconds(5);
+                    if (enumerador == null) enumerador = (IMMDeviceEnumerator)new Enumerador();
+                    IMMDevice disp;
+                    medidor = null;
+                    if (enumerador.GetDefaultAudioEndpoint(0 /* salida */, 1 /* multimedia */, out disp) != 0 || disp == null) return 0;
+                    Guid iid = typeof(IAudioMeterInformation).GUID; object o;
+                    if (disp.Activate(ref iid, 23, IntPtr.Zero, out o) != 0) return 0;
+                    medidor = (IAudioMeterInformation)o;
+                }
+                float p;
+                if (medidor.GetPeakValue(out p) != 0) { medidor = null; return 0; }
+                return p;
+            }
+            catch { medidor = null; return 0; }
+        }
+    }
+
     // ---------------------------------------------------------------- La ventana
     class Gatito : Form
     {
@@ -486,6 +539,8 @@ namespace CtrlSave.Michi
         const float KX = 44, KY = 245, KW = 14.5f, KH = 12f, KG = 2.2f;
         static readonly PointF HombroI = new PointF(110, 198), HombroD = new PointF(178, 200);
         static readonly PointF DescansoI = new PointF(100, 256);
+        // Patitas metidas abajo del pecho, como pan.
+        static readonly PointF MetidaI = new PointF(116, 236), MetidaD = new PointF(166, 238);
 
         float escala = 0.8f, dpi = 1f;
         IntPtr memDC, dib, bits;
@@ -502,6 +557,14 @@ namespace CtrlSave.Michi
         static readonly PointF DescansoD = new PointF(184, 258);
         PointF pataI = DescansoI, pataD = DescansoD, teclaI, teclaD;
         double tiempoI = -9, tiempoD = -9, ultimoClic = -9; float golpeI, golpeD; bool alterna, pataEnMouse;
+        // Zarpazos al puntero cuando pasa cerca y no le hacés mimos.
+        double zarpazoDesde = -9, proxZarpazo; bool zarpazoDer, zarpazoPego, cercaAntes;
+        const double ZPrepara = 0.17, ZPega = 0.25, ZSuelta = 0.36;
+        // Despedida al salir: tira el teclado y el mouse y se va caminando por el costado.
+        // Pan dormido (sueno 0 a 1) y música con auriculares (musica 0 a 1).
+        float sueno, musica, pulso; double proxAudio, sonandoDesde = -9, ultimoSonido = -9, proxNota;
+        bool saliendo; double saleDesde; float salX, salVel; int salDir = 1; Rectangle salMonitor;
+        const double TSube = 0.22, TPega = 0.34, TAcomoda = 0.55, TCamina = 0.8;
         readonly Dictionary<int, double> brillo = new Dictionary<int, double>();
         readonly List<Tapita> tapitas = new List<Tapita>();
         readonly List<Particula> particulas = new List<Particula>();
@@ -629,9 +692,12 @@ namespace CtrlSave.Michi
         {
             if (gl == null || !IsHandleCreated) return;
             gl.ResetTransform();
+            gl.ResetClip();
             gl.Clear(Color.Transparent);
             float s = escala * dpi;
             gl.ScaleTransform(s, s);
+            // Al irse desaparece justo en el borde de su pantalla, sin asomarse en el monitor de al lado.
+            if (saliendo) gl.SetClip(new RectangleF((salMonitor.Left - Left) / s, -100, salMonitor.Width / s, DH + 200));
             Escena(gl);
             gl.Flush();
             var tam = new W.SIZE { cx = bw, cy = bh };
@@ -653,6 +719,7 @@ namespace CtrlSave.Michi
             double ahora = reloj.Elapsed.TotalSeconds;
             float dt = (float)Math.Min(0.1, ahora - t);
             t = ahora;
+            if (saliendo) { TicSalida(dt); return; }
 
             // El mouse del gato sigue el movimiento de tu mouse y vuelve solo al centro.
             Point c = System.Windows.Forms.Cursor.Position;
@@ -687,21 +754,75 @@ namespace CtrlSave.Michi
             if ((cabeza || lomo) && t > proxCorazon) { Corazon(cabeza); proxCorazon = t + 0.45; }
             if (enojado && t > proxBufido) { Particula(3, 40 + (float)(rnd.NextDouble() * 12), 112); proxBufido = t + 0.6; }
 
+            // Música: si la PC suena un rato seguido, se pone los auriculares y mueve la cabeza.
+            if (t > proxAudio)
+            {
+                proxAudio = t + 0.08;
+                float pico = Audio.Pico();
+                if (pico > 0.015f) { if (t - ultimoSonido > 1.5) sonandoDesde = t; ultimoSonido = t; }
+                pulso = Math.Max(pulso * 0.6f, Math.Min(1f, pico * 2.5f));
+            }
+            bool conMusica = t - ultimoSonido < 1.5 && t - sonandoDesde > 1.2;
+            musica = Acercar(musica, conMusica ? 1 : 0, dt * 3);
+            if (conMusica) ultimaActividad = t; // escuchando música no se duerme
+            if (musica > 0.9f && t > proxNota) { Particula(5, rnd.NextDouble() < 0.5 ? 50 : 222, 96); proxNota = t + 0.9 + rnd.NextDouble() * 0.8; }
+
             bool dormido = t - ultimaActividad > 60 && !cabeza && !lomo && !enojado;
-            if (dormido && t > proxZ) { Particula(2, 208, 78); proxZ = t + 1.1; }
+            // Dormido: primero se hace un pan (patitas adentro) y después se recuesta de costado.
+            sueno = Acercar(sueno, dormido ? 1 : 0, dt * (dormido ? 0.5f : 4f));
+            if (dormido && sueno > 0.7f && t > proxZ) { Particula(2, 196 + 30 * sueno, 104 + 40 * sueno); proxZ = t + 1.1; }
 
             if (t > proxParpadeo) { parpadeoDesde = t; proxParpadeo = t + 2.5 + rnd.NextDouble() * 4; }
 
             // Patitas
             golpeI = Math.Max(0, golpeI - dt * 9); golpeD = Math.Max(0, golpeD - dt * 9);
-            PointF objI = t - tiempoI < 0.7 ? teclaI : DescansoI;
+            PointF objI = t - tiempoI < 0.7 ? teclaI : (sueno > 0 ? MetidaI : DescansoI);
             // La pata derecha va al mouse solo mientras lo usás; si no, descansa sobre el teclado.
             bool escribeD = t - tiempoD < 0.7;
             pataEnMouse = t - ultimoMovMouse < 1.5 || t - ultimoClic < 1.5 || btnIzq || btnDer;
-            PointF objD = escribeD ? teclaD : (pataEnMouse ? new PointF(278 + mx, 268 + my) : DescansoD);
+            PointF objD = escribeD ? teclaD : (pataEnMouse ? new PointF(278 + mx, 268 + my) : (sueno > 0 ? MetidaD : DescansoD));
             float f = Math.Min(1f, dt * 22);
             pataI = Dibujo.Lerp(pataI, objI, f);
             pataD = Dibujo.Lerp(pataD, objD, escribeD ? f : Math.Min(1f, dt * 16));
+
+            // Zarpazo: si el puntero anda cerca y no le estás haciendo mimos, le pega con la pata de ese lado.
+            {
+                float s0 = escala * dpi;
+                float px = (c.X - Left) / s0, py = (c.Y - Top) / s0;
+                float ex = (px - 140) / 190f, ey = (py - 165) / 170f;
+                bool cerca = ex * ex + ey * ey < 1;
+                bool mimos = mimando != 0 || btnIzq || btnDer || t < Math.Max(mimoCabezaHasta, mimoLomoHasta) + 1.2;
+                if (cerca && !cercaAntes) proxZarpazo = Math.Max(proxZarpazo, t + 0.3);
+                cercaAntes = cerca;
+                double ez = t - zarpazoDesde;
+                if (ez < ZSuelta && mimos) { zarpazoDesde = -9; ez = 9; }
+                // Si dejás el puntero quieto un rato, pierde el interés.
+                if (ez >= ZSuelta && cerca && !mimos && t - ultimoMovMouse < 2.5 && t > proxZarpazo)
+                {
+                    zarpazoDesde = t; ez = 0; zarpazoDer = px > 140; zarpazoPego = false;
+                    proxZarpazo = t + 0.6 + rnd.NextDouble() * 0.7;
+                }
+                if (ez < ZSuelta)
+                {
+                    PointF h = zarpazoDer ? HombroD : HombroI;
+                    PointF meta = Alcance(h, new PointF(px, py));
+                    PointF prepara = new PointF(h.X + (zarpazoDer ? 16 : -16), h.Y - 34);
+                    PointF actual = zarpazoDer ? pataD : pataI, p;
+                    if (ez < ZPrepara) p = Dibujo.Lerp(actual, prepara, Math.Min(1f, dt * 20));
+                    else if (ez < ZPega)
+                    {
+                        float u = (float)((ez - ZPrepara) / (ZPega - ZPrepara));
+                        p = Dibujo.Lerp(prepara, meta, 1 - (1 - u) * (1 - u));
+                    }
+                    else
+                    {
+                        p = meta;
+                        if (!zarpazoPego) { zarpazoPego = true; Particula(4, meta.X, meta.Y); }
+                    }
+                    if (zarpazoDer) pataD = p; else pataI = p;
+                    ultimaActividad = t;
+                }
+            }
 
             // Pupilas: miran al puntero, o al teclado si estás escribiendo sin mover el mouse.
             float objOX, objOY;
@@ -732,14 +853,131 @@ namespace CtrlSave.Michi
             {
                 var p = particulas[i];
                 if (t - p.nace > p.vida) { particulas.RemoveAt(i); continue; }
+                if (p.tipo == 4) continue; // el golpe del zarpazo queda quieto
                 p.y += p.vy * dt;
                 p.x += (float)Math.Sin((t - p.nace) * 3 + p.semilla) * 12 * dt + (p.tipo == 2 ? 14 * dt : 0);
             }
 
             // Cuando no pasa nada dibuja menos veces por segundo para gastar menos.
-            bool movido = t - ultimaActividad < 2 || tapitas.Count > 0 || ph > 0 || pb > 0 || pe > 0 || t - parpadeoDesde < 0.2;
+            bool movido = t - ultimaActividad < 2 || tapitas.Count > 0 || ph > 0 || pb > 0 || pe > 0 || t - parpadeoDesde < 0.2
+                || (sueno > 0 && sueno < 1) || musica > 0;
             double intervalo = dormido ? 0.066 : (movido ? 0 : 0.05);
             if (t - ultimoDibujo >= intervalo) { Dibujar(); ultimoDibujo = t; }
+        }
+
+        // ------------------------------------------------ despedida
+        void Despedirse()
+        {
+            if (saliendo) return;
+            Guardar();
+            saliendo = true; saleDesde = t;
+            bandeja.Visible = false;
+            tapitas.Clear(); particulas.Clear();
+            mimando = 0; zarpazoDesde = -9; mimoCabezaHasta = mimoLomoHasta = enojoHasta = -9;
+            Cursor = Cursors.Default;
+            // Se va por el costado más cercano de la pantalla donde está, esté donde esté.
+            salMonitor = Screen.FromPoint(new Point(Left + bw / 2, Top + bh / 2)).Bounds;
+            int centro = Left + (int)(140 * escala * dpi);
+            salDir = centro >= salMonitor.Left + salMonitor.Width / 2 ? 1 : -1;
+            salX = Left;
+            float dist = salDir > 0 ? salMonitor.Right - Left : Right - salMonitor.Left;
+            salVel = Math.Max(320 * dpi, dist / 3.2f); // aunque esté lejos del borde, no tarda más de unos segundos
+        }
+
+        // Fase de la caminata (0 si todavía no arrancó) y cuánto ya está en pose de caminar (0 a 1).
+        void Caminata(out float fase, out float k)
+        {
+            fase = 0; k = 0;
+            if (!saliendo) return;
+            double tw = t - saleDesde - TCamina;
+            if (tw <= 0) return;
+            fase = (float)(tw * 10); k = (float)Math.Min(1, tw / 0.25);
+        }
+
+        void TicSalida(float dt)
+        {
+            ultimaActividad = t;
+            double tau = t - saleDesde;
+            ph = Acercar(ph, 0, dt * 6); pb = Acercar(pb, 0, dt * 6); pe = Acercar(pe, 0, dt * 8);
+            mx -= mx * Math.Min(1f, dt * 5f); my -= my * Math.Min(1f, dt * 5f);
+            PointF arribaI = new PointF(92, 194), arribaD = new PointF(190, 194);
+            PointF pegaI = new PointF(58, 270), pegaD = new PointF(296, 274);
+            PointF objI, objD; float f;
+            if (tau < TSube) { objI = arribaI; objD = arribaD; f = Math.Min(1f, dt * 18); }
+            else if (tau < TPega)
+            {
+                // manotazo para afuera: la izquierda barre el teclado y la derecha el mouse
+                float u = (float)((tau - TSube) / (TPega - TSube)); u = 1 - (1 - u) * (1 - u);
+                objI = Dibujo.Lerp(arribaI, pegaI, u); objD = Dibujo.Lerp(arribaD, pegaD, u); f = 1;
+            }
+            else if (tau < TAcomoda) { objI = pegaI; objD = pegaD; f = 1; }
+            else
+            {
+                float fase, k; Caminata(out fase, out k);
+                float sn = (float)Math.Sin(fase), cs = (float)Math.Cos(fase);
+                objI = new PointF(112 + salDir * cs * 7, 284 - Math.Max(0, sn) * 13);
+                objD = new PointF(168 - salDir * cs * 7, 284 - Math.Max(0, -sn) * 13);
+                f = Math.Min(1f, dt * (tau < TCamina ? 10 : 25));
+            }
+            pataI = Dibujo.Lerp(pataI, objI, f);
+            pataD = Dibujo.Lerp(pataD, objD, f);
+
+            // Mira el teclado mientras lo tira y después para donde camina.
+            float fo = Math.Min(1f, dt * 10);
+            ojoX += ((tau < TCamina ? 0 : salDir * 6) - ojoX) * fo;
+            ojoY += ((tau < TCamina ? 5 : 0) - ojoY) * fo;
+
+            if (tau >= TCamina)
+            {
+                float tw = (float)(tau - TCamina);
+                salX += salDir * salVel * Math.Min(1f, 0.15f + tw / 0.4f) * dt;
+                Location = new Point((int)Math.Round(salX), Top);
+                if (salDir > 0 ? salX >= salMonitor.Right : salX + bw <= salMonitor.Left) { Close(); return; }
+            }
+            Dibujar();
+        }
+
+        // Teclado y mouse volando después del manotazo.
+        void Tirados(Graphics g, bool raton)
+        {
+            double tv = saliendo ? t - saleDesde - TPega : -1;
+            if (tv > 1.2) return;
+            var e = g.Save();
+            if (tv > 0)
+            {
+                float u = (float)tv;
+                if (raton)
+                {
+                    g.TranslateTransform(150 * u, -170 * u + 950 * u * u);
+                    g.TranslateTransform(286, 277); g.RotateTransform(320 * u); g.TranslateTransform(-286, -277);
+                }
+                else
+                {
+                    g.TranslateTransform(-130 * u, -110 * u + 950 * u * u);
+                    g.TranslateTransform(143, 272); g.RotateTransform(-70 * u); g.TranslateTransform(-143, -272);
+                }
+            }
+            if (raton) DibujarRaton(g); else DibujarTeclado(g);
+            g.Restore(e);
+        }
+
+        // Al caminar rebota un poquito y se inclina hacia donde va.
+        void Andar(Graphics g, float fase, float k)
+        {
+            if (k <= 0) return;
+            g.TranslateTransform(0, -Math.Abs((float)Math.Sin(fase)) * 4 * k);
+            g.TranslateTransform(140, 272); g.RotateTransform(salDir * 4 * k); g.TranslateTransform(-140, -272);
+        }
+
+        bool Zarpando(bool derecha) { return t - zarpazoDesde < ZSuelta && zarpazoDer == derecha; }
+
+        // Hasta dónde llega la pata desde el hombro, sin salirse del dibujo.
+        static PointF Alcance(PointF h, PointF a)
+        {
+            const float largo = 118;
+            float vx = a.X - h.X, vy = a.Y - h.Y, d = (float)Math.Sqrt(vx * vx + vy * vy);
+            if (d > largo) { vx *= largo / d; vy *= largo / d; }
+            return new PointF(Math.Max(16, Math.Min(DW - 16, h.X + vx)), Math.Max(14, Math.Min(DH - 12, h.Y + vy)));
         }
 
         void Corazon(bool cabeza)
@@ -753,8 +991,8 @@ namespace CtrlSave.Michi
         {
             particulas.Add(new Particula
             {
-                tipo = tipo, x = x, y = y, vy = tipo == 2 ? -20 : (tipo == 3 ? -30 : -38), nace = t,
-                vida = tipo == 2 ? 2.4 : (tipo == 3 ? 0.9 : 1.6), semilla = (float)(rnd.NextDouble() * 6.28), tam = 7 + (float)rnd.NextDouble() * 3
+                tipo = tipo, x = x, y = y, vy = tipo == 2 ? -20 : (tipo == 3 ? -30 : (tipo == 4 ? 0 : -38)), nace = t,
+                vida = tipo == 2 ? 2.4 : (tipo == 3 ? 0.9 : (tipo == 4 ? 0.28 : 1.6)), semilla = (float)(rnd.NextDouble() * 6.28), tam = 7 + (float)rnd.NextDouble() * 3
             });
             if (particulas.Count > 30) particulas.RemoveAt(0);
         }
@@ -777,16 +1015,18 @@ namespace CtrlSave.Michi
 
         void AlApretar(uint vk)
         {
+            if (saliendo) return;
             ultimaActividad = t; ultimaTecla = t;
             int fila, col;
             Posicion(vk, out fila, out col);
             bool espacio = fila == 3 && col >= 3 && col <= 8;
             PointF centro;
-            if (espacio) { col = 3; centro = new PointF((ColX(3) + ColX(8) + KW) / 2, FilaY(3) + KH / 2); }
-            else centro = new PointF(ColX(col) + KW / 2, FilaY(fila) + KH / 2);
+            // El teclado está girado hacia el gato: la barra espaciadora le queda cerca (fila de arriba).
+            if (espacio) { col = 3; centro = new PointF((ColX(3) + ColX(8) + KW) / 2, FilaY(0) + KH / 2); }
+            else centro = new PointF(ColX(11 - col) + KW / 2, FilaY(3 - fila) + KH / 2);
             brillo[fila * 12 + col] = t;
 
-            bool izquierda = espacio ? (alterna = !alterna) : col < 6;
+            bool izquierda = espacio ? (alterna = !alterna) : col >= 6;
             if (izquierda) { teclaI = centro; tiempoI = t; golpeI = 1; }
             else { teclaD = centro; tiempoD = t; golpeD = 1; }
 
@@ -889,36 +1129,102 @@ namespace CtrlSave.Michi
             float grosorCola = 15 + 9 * pe;
 
             float giro = ph * 6f * (float)Math.Sin(t * 4.5);
+            float fase, kc; Caminata(out fase, out kc);
+            giro += salDir * 7 * kc;
+            // Sueño: primera mitad se hace pan, segunda mitad se recuesta de costado.
+            float pan = Math.Min(1, sueno * 2), costado = Math.Max(0, sueno * 2 - 1);
+            costado = costado * costado * (3 - 2 * costado);
+            dormido = dormido || sueno > 0.4f;
+            // Música: cabecea al ritmo y se balancea de lado a lado.
+            float cabeceo = musica * (3 + 5 * pulso) * Math.Abs((float)Math.Sin(t * Math.PI * 2));
+            giro += musica * 7 * (float)Math.Sin(t * Math.PI) - 26 * costado;
+            float cabX = -8 * costado, cabY = 14 * pan + 12 * costado + cabeceo;
+
+            bool escribeI = t - tiempoI < 0.7, escribeD = t - tiempoD < 0.7;
+            PointF pi = (Zarpando(false) || saliendo) ? pataI : new PointF(pataI.X, pataI.Y + (escribeI ? -6 + 7 * golpeI : 0));
+            PointF pd = (Zarpando(true) || saliendo) ? pataD : new PointF(pataD.X, pataD.Y + (escribeD ? -6 + 7 * golpeD : (pataEnMouse ? -4 + 2 * golpeD : 0)));
+            bool metidas = pan > 0.5f && !escribeI && !escribeD && !pataEnMouse;
+
+            var ea = g.Save();
+            Andar(g, fase, kc);
+            Recostar(g, costado);
+            // Como pan, las patitas quedan escondidas abajo del cuerpo.
+            if (metidas) { Brazo(g, HombroI, pi); Brazo(g, HombroD, pd); }
+            if (kc > 0)
+            {
+                // Patas de atrás: asoman abajo del cuerpo y pisan en diagonal con las de adelante.
+                float sn = (float)Math.Sin(fase), cs = (float)Math.Cos(fase);
+                PointF cadI = new PointF(92, 250), cadD = new PointF(188, 250);
+                Brazo(g, cadI, Dibujo.Lerp(cadI, new PointF(86 - salDir * cs * 6, 282 - Math.Max(0, -sn) * 10), kc));
+                Brazo(g, cadD, Dibujo.Lerp(cadD, new PointF(194 + salDir * cs * 6, 282 - Math.Max(0, sn) * 10), kc));
+            }
             for (int pasada = 0; pasada < Dibujo.Pasadas; pasada++)
             {
                 Dibujo.Cola(g, pasada, ca, c1, c2, punta, grosorCola);
                 using (var p = new GraphicsPath())
                 {
-                    p.AddEllipse(65 - 3 * pe, 148 - 4 * pb - 3 * pe - respira, 150 + 6 * pe, 124 + 3 * pe + respira);
+                    p.AddEllipse(65 - 3 * pe - 9 * pan, 148 - 4 * pb - 3 * pe - respira + 16 * pan, 150 + 6 * pe + 18 * pan, 124 + 3 * pe + respira - 16 * pan);
                     Dibujo.Mancha(g, pasada, p, 0);
                     if (pasada == 2) Dibujo.MarcasCuerpo(g, p);
                 }
                 var e = g.Save();
-                GirarCabeza(g, giro);
+                PonerCabeza(g, giro, cabX, cabY);
                 Dibujo.Cabeza(g, pasada, ph, pe);
                 g.Restore(e);
             }
             var ec = g.Save();
-            GirarCabeza(g, giro);
+            PonerCabeza(g, giro, cabX, cabY);
             Dibujo.Cara(g, ph, pb, pe, abierto, ojoX, ojoY, dormido);
+            if (musica > 0) Auriculares(g, musica);
             g.Restore(ec);
 
-            DibujarTeclado(g);
-            DibujarRaton(g);
-
-            bool escribeI = t - tiempoI < 0.7, escribeD = t - tiempoD < 0.7;
-            PointF pi = new PointF(pataI.X, pataI.Y + (escribeI ? -6 + 7 * golpeI : 0));
-            PointF pd = new PointF(pataD.X, pataD.Y + (escribeD ? -6 + 7 * golpeD : (pataEnMouse ? -4 + 2 * golpeD : 0)));
-            Brazo(g, HombroI, pi);
-            Brazo(g, HombroD, pd);
+            g.Restore(ea);
+            Tirados(g, false);
+            Tirados(g, true);
+            ea = g.Save();
+            Andar(g, fase, kc);
+            Recostar(g, costado);
+            if (!metidas) { Brazo(g, HombroI, pi); Brazo(g, HombroD, pd); }
+            g.Restore(ea);
 
             foreach (var p in particulas) DibujarParticula(g, p);
             foreach (var tp in tapitas) DibujarTapita(g, tp);
+        }
+
+        static void PonerCabeza(Graphics g, float grados, float dx, float dy)
+        {
+            g.TranslateTransform(dx, dy);
+            GirarCabeza(g, grados);
+        }
+
+        // Dormido de costado: se inclina todo el gato apoyándose a un lado.
+        static void Recostar(Graphics g, float costado)
+        {
+            if (costado <= 0) return;
+            g.TranslateTransform(0, 8 * costado);
+            g.TranslateTransform(140, 272); g.RotateTransform(-14 * costado); g.TranslateTransform(-140, -272);
+        }
+
+        // Auriculares lima del estudio; aparecen bajando desde arriba (a = 0 a 1).
+        static void Auriculares(Graphics g, float a)
+        {
+            int al = (int)(255 * Math.Min(1, a * 1.5f));
+            var e = g.Save();
+            g.TranslateTransform(0, (1 - a) * -40);
+            using (var l = new Pen(Color.FromArgb(al, Dibujo.Borde), 13)) g.DrawArc(l, 62, 52, 156, 150, 180, 180);
+            using (var l = new Pen(Color.FromArgb(al, 40, 40, 46), 8)) g.DrawArc(l, 62, 52, 156, 150, 180, 180);
+            for (int i = 0; i < 2; i++)
+            {
+                float x = i == 0 ? 52 : 206;
+                using (var p = Dibujo.Redondeado(x, 106, 22, 44, 10))
+                {
+                    using (var l = new Pen(Color.FromArgb(al, Dibujo.Borde), 5)) g.DrawPath(l, p);
+                    using (var b = new SolidBrush(Color.FromArgb(al, Dibujo.Lima))) g.FillPath(b, p);
+                }
+                using (var p = Dibujo.Redondeado(x + (i == 0 ? 14 : 2), 112, 6, 32, 3))
+                using (var b = new SolidBrush(Color.FromArgb(al, 40, 40, 46))) g.FillPath(b, p);
+            }
+            g.Restore(e);
         }
 
         static void GirarCabeza(Graphics g, float grados)
@@ -966,7 +1272,9 @@ namespace CtrlSave.Michi
                 for (int c = 0; c < 12; c++)
                 {
                     if (f == 3 && c > 3 && c <= 8) continue; // la barra espaciadora ocupa esas
-                    float x = ColX(c), y = FilaY(f), w = (f == 3 && c == 3) ? ColX(8) + KW - x : KW;
+                    // Girado 180°: la fila del espacio queda arriba, pegada al gato.
+                    bool barra = f == 3 && c == 3;
+                    float x = barra ? ColX(3) : ColX(11 - c), y = FilaY(3 - f), w = barra ? ColX(8) + KW - x : KW;
                     float luz = 0; double cuando;
                     if (brillo.TryGetValue(f * 12 + c, out cuando)) luz = Math.Max(0, 1 - (float)(t - cuando) / 0.3f);
                     bool naranja = (f == 1 && c == 11) || (f == 3 && c == 11);
@@ -993,15 +1301,17 @@ namespace CtrlSave.Michi
                 using (var b = new SolidBrush(TeclaCara)) g.FillPath(b, cuerpo);
                 var e = g.Save();
                 g.SetClip(cuerpo, CombineMode.Intersect);
+                // Girado 180° como lo usaría el gato: los botones miran para afuera (abajo)
+                // y, vistos desde acá, el izquierdo queda a la derecha.
                 using (var b = new SolidBrush(Color.FromArgb(255, 200, 200, 194)))
                 {
-                    if (btnIzq) g.FillRectangle(b, cx - 12, cy - 17, 12, 12);
-                    if (btnDer) g.FillRectangle(b, cx, cy - 17, 12, 12);
+                    if (btnIzq) g.FillRectangle(b, cx, cy + 5, 12, 12);
+                    if (btnDer) g.FillRectangle(b, cx - 12, cy + 5, 12, 12);
                 }
                 using (var l = new Pen(Color.FromArgb(255, 150, 150, 146), 1.2f))
-                { g.DrawLine(l, cx, cy - 17, cx, cy - 5); g.DrawLine(l, cx - 12, cy - 5, cx + 12, cy - 5); }
+                { g.DrawLine(l, cx, cy + 5, cx, cy + 17); g.DrawLine(l, cx - 12, cy + 5, cx + 12, cy + 5); }
                 g.Restore(e);
-                using (var b = new SolidBrush(Color.FromArgb(255, 60, 60, 66))) g.FillRectangle(b, cx - 1.5f, cy - 14, 3, 6);
+                using (var b = new SolidBrush(Color.FromArgb(255, 60, 60, 66))) g.FillRectangle(b, cx - 1.5f, cy + 8, 3, 6);
                 using (var l = new Pen(Color.FromArgb(255, 70, 70, 78), 1.4f)) g.DrawPath(l, cuerpo);
             }
         }
@@ -1038,6 +1348,21 @@ namespace CtrlSave.Michi
         void DibujarParticula(Graphics g, Particula p)
         {
             float edad = (float)(t - p.nace), resto = (float)p.vida - edad;
+            if (p.tipo == 4)
+            {
+                // Rayitas de golpe alrededor de donde pegó la pata.
+                int ag = (int)(255 * Math.Max(0, Math.Min(1, resto / 0.15f)));
+                float r1 = 14 + edad * 40, r2 = r1 + 7;
+                for (int i = 0; i < 6; i++)
+                {
+                    double ang = p.semilla + i * Math.PI / 3;
+                    float cs = (float)Math.Cos(ang), sn = (float)Math.Sin(ang);
+                    PointF a1 = new PointF(p.x + cs * r1, p.y + sn * r1), a2 = new PointF(p.x + cs * r2, p.y + sn * r2);
+                    using (var l = new Pen(Color.FromArgb(ag * 230 / 255, 255, 255, 255), 5f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(l, a1, a2);
+                    using (var l = new Pen(Color.FromArgb(ag, NaranjaCara), 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(l, a1, a2);
+                }
+                return;
+            }
             int a = (int)(255 * Math.Max(0, Math.Min(1, Math.Min(edad / 0.15f, resto / 0.6f))));
             if (a <= 0) return;
             if (p.tipo == 0)
@@ -1047,6 +1372,17 @@ namespace CtrlSave.Michi
                 {
                     using (var l = new Pen(Color.FromArgb(a * 230 / 255, 255, 255, 255), 2.5f) { LineJoin = LineJoin.Round }) g.DrawPath(l, c);
                     using (var b = new SolidBrush(Color.FromArgb(a, 255, 104, 158))) g.FillPath(b, c);
+                }
+                return;
+            }
+            if (p.tipo == 5)
+            {
+                // Notita musical
+                using (var camino = new GraphicsPath())
+                {
+                    camino.AddString(p.semilla > 3.14f ? "♪" : "♫", fuenteSimbolo.FontFamily, 0, 20, new PointF(p.x - 10, p.y - 12), StringFormat.GenericDefault);
+                    using (var l = new Pen(Color.FromArgb(a * 230 / 255, 255, 255, 255), 4f) { LineJoin = LineJoin.Round }) g.DrawPath(l, camino);
+                    using (var b = new SolidBrush(Color.FromArgb(a, 40, 40, 46))) g.FillPath(b, camino);
                 }
                 return;
             }
@@ -1088,7 +1424,7 @@ namespace CtrlSave.Michi
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            if (e.Button != MouseButtons.Left) return;
+            if (e.Button != MouseButtons.Left || saliendo) return;
             int z = Zona(e.Location);
             if (z == 0)
             {
@@ -1166,7 +1502,7 @@ namespace CtrlSave.Michi
             donar.DropDownItems.Add("Ko-fi (dólares, PayPal)", null, delegate { AbrirWeb("https://ko-fi.com/controlsave"); });
             var firma = new ToolStripMenuItem("Proyecto elaborado por Ctrl + Save Design Studio") { Enabled = false };
             var salir = new ToolStripMenuItem("Salir");
-            salir.Click += delegate { Close(); };
+            salir.Click += delegate { Despedirse(); };
 
             menu.Items.AddRange(new ToolStripItem[] { tamano, pelaje, teclas, letras, arriba, inicio, esquina, new ToolStripSeparator(), donar, firma, salir });
             menu.Opening += delegate
@@ -1243,6 +1579,7 @@ namespace CtrlSave.Michi
 
         void Guardar()
         {
+            if (saliendo) return; // ya se guardó antes de irse; no guardar la posición fuera de pantalla
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(archivoAjustes));

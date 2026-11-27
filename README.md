@@ -7,7 +7,10 @@ Un gatito (negro, o del pelaje que elijas) que vive en un costado de la pantalla
 - **Si le hacés clic en la cabeza**, cierra los ojitos, se sonroja y le salen corazones y "prrr". Pasar el puntero por arriba no cuenta: los mimos son con clic (podés dejar el botón apretado y arrastrar).
 - **Si le hacés clic en el lomo**, entrecierra los ojos y levanta la cola temblando.
 - **Si le hacés clic en la cola, se enoja**: pupilas finitas, orejas para atrás, colmillos, cola esponjada y "hss!". Mientras está enojado no quiere mimos.
-- Te sigue el puntero con la mirada, parpadea y, si no hacés nada por un minuto, se duerme (con unas Z bien grandes).
+- **Si pasás el puntero cerca y no le hacés mimos**, le tira zarpazos con la patita de ese lado.
+- Te sigue el puntero con la mirada y parpadea. Si no hacés nada por un minuto, se hace un pan (con las patitas adentro) y se duerme recostado de costado, con unas Z bien grandes.
+- **Cuando suena música en la PC**, se pone unos auriculares y mueve la cabeza al ritmo, con notitas flotando. Mientras escucha no se duerme.
+- **Al salir**, tira el teclado y el mouse de un manotazo y se va caminando por el costado más cercano de la pantalla.
 
 ## Descargar
 
@@ -39,13 +42,15 @@ Get-FileHash .\Michi-Setup.exe
   - Abrir al iniciar Windows.
   - Volver a la esquina (también con doble clic en el ícono de la bandeja).
   - Donar a Ctrl + Save Design Studio.
-  - Salir.
+  - Salir (se despide yéndose caminando).
 
 Los ajustes se guardan en `%APPDATA%\Michi\ajustes.txt`.
 
 ## Privacidad
 
 Para ver qué tecla apretás, Michi usa un gancho de teclado de Windows. Las teclas **solo se dibujan en pantalla**: no se guardan en ningún archivo ni se mandan a ningún lado, y el programa no se conecta a internet. Por usar ese gancho, algún antivirus puede desconfiar de él. El programa está firmado por Ctrl + Save Design Studio.
+
+Para saber si suena música, Michi solo mira el nivel de volumen de la salida de audio: no graba ni escucha lo que suena.
 
 Windows no deja que un programa común vea lo que escribís en ventanas abiertas como administrador. Ahí el gato no teclea.
 
