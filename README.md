@@ -1,6 +1,6 @@
-# Michi
+﻿# Michi
 
-Un gatito (negro, o del pelaje que elijas) que vive en un costado de la pantalla, con su propio teclado y su propio mouse.
+Un gatito (del pelaje que elijas) que vive en un costado de la pantalla, con su propio teclado y su propio mouse.
 
 - **Cuando movés el mouse**, él pone la patita en el suyo y lo mueve (y aprieta los botones cuando hacés clic). Si dejás el mouse quieto, apoya la patita en el teclado.
 - **Cuando escribís**, teclea en su tecladito y salen teclitas flotando con la letra que apretaste.
@@ -35,7 +35,7 @@ Get-FileHash .\Michi-Setup.exe
 - **Moverlo:** arrastralo desde el teclado, el mouse o cualquier parte que no sea el gato.
 - **Menú:** clic derecho sobre el gato o sobre su ícono en la bandeja (al lado del reloj). Tiene:
   - Tamaño (chico, mediano, grande, enorme).
-  - Pelaje: negro, naranja atigrado, tuxedo (con un corazoncito negro en el pecho), blanco (ojos verde clarito), gris con pecho blanco, marrón atigrado, naranja con pecho blanco y tuxedo carita negra. Los de carita negra tienen la nariz y la boquita rosadas para que se les noten. El ícono de la bandeja cambia con el pelaje.
+  - Pelaje, cada uno con su nombre: Paty Marie (blanca, ojos verde clarito), Agatha (naranja con pecho blanco), Samantha (negra), Mephisto (tuxedo, con un corazoncito negro en el pecho), Lucifer (gris con pecho blanco), Anvorgueso (tuxedo carita negra), Tigrito (marrón atigrado) y Naranjoso (naranja atigrado). Los de carita negra tienen la nariz y la boquita rosadas para que se les noten. El ícono de la bandeja cambia con el pelaje.
   - Teclitas flotantes, prendidas o apagadas.
   - **Mostrar las letras**: si la apagás, las teclitas salen en blanco. Sirve para escribir contraseñas con el gato a la vista.
   - Siempre encima de las ventanas.

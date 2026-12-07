@@ -20,8 +20,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Gatito de escritorio. Proyecto elaborado por Ctrl + Save Design Studio")]
 [assembly: AssemblyCompany("Ctrl + Save Design Studio")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Ctrl + Save Design Studio. Todos los derechos reservados.")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace CtrlSave.Michi
 {
@@ -453,22 +453,22 @@ namespace CtrlSave.Michi
 
         public static readonly Piel[] Todas =
         {
-            new Piel { Nombre = "Negro", Pelo = C(14, 14, 17), Ojo = C(200, 240, 60), Cerrado = C(200, 240, 60),
-                Bigote = Color.FromArgb(230, 225, 225, 225), Detalle = Color.FromArgb(220, 240, 240, 240), Nariz = C(240, 140, 160) },
-            new Piel { Nombre = "Naranja atigrado", Pelo = C(240, 150, 62), Rayas = C(196, 98, 32), Ojo = C(150, 210, 80),
-                Cerrado = C(95, 48, 22), Bigote = C(255, 250, 240), Detalle = C(110, 55, 28), Nariz = C(236, 120, 140), OrejaInt = C(250, 178, 170) },
-            new Piel { Nombre = "Tuxedo", Pelo = C(14, 14, 17), Pecho = C(246, 246, 242), Hocico = true, CorazonPecho = true, Ojo = C(232, 214, 70),
-                Cerrado = C(232, 214, 70), Bigote = C(165, 165, 172), Detalle = C(70, 70, 76), Nariz = C(240, 140, 160) },
-            new Piel { Nombre = "Blanco", Pelo = C(248, 248, 246), Contorno = C(72, 72, 84), Ojo = C(200, 222, 118),
+            new Piel { Nombre = "Paty Marie", Pelo = C(248, 248, 246), Contorno = C(72, 72, 84), Ojo = C(200, 222, 118),
                 Cerrado = C(72, 72, 84), Bigote = C(150, 150, 162), Detalle = C(90, 90, 100), Nariz = C(245, 150, 168), OrejaInt = C(250, 192, 198) },
-            new Piel { Nombre = "Gris con pecho blanco", Pelo = C(118, 124, 134), Pecho = C(246, 246, 242), Ojo = C(218, 202, 72),
-                Cerrado = C(40, 42, 48), Bigote = C(250, 250, 250), Detalle = C(44, 46, 52), Nariz = C(228, 140, 156), OrejaInt = C(236, 172, 180) },
-            new Piel { Nombre = "Marrón atigrado", Pelo = C(132, 94, 62), Rayas = C(68, 45, 28), Ojo = C(156, 206, 84),
-                Cerrado = C(52, 32, 20), Bigote = C(250, 246, 238), Detalle = C(52, 32, 20), Nariz = C(204, 122, 112), OrejaInt = C(222, 164, 152) },
-            new Piel { Nombre = "Naranja con pecho blanco", Pelo = C(240, 150, 62), Rayas = C(196, 98, 32), Pecho = C(248, 246, 240), Hocico = true,
+            new Piel { Nombre = "Agatha", Pelo = C(240, 150, 62), Rayas = C(196, 98, 32), Pecho = C(248, 246, 240), Hocico = true,
                 Ojo = C(150, 210, 80), Cerrado = C(95, 48, 22), Bigote = C(255, 250, 240), Detalle = C(110, 55, 28), Nariz = C(236, 120, 140), OrejaInt = C(250, 178, 170) },
-            new Piel { Nombre = "Tuxedo carita negra", Pelo = C(14, 14, 17), Pecho = C(246, 246, 242), Ojo = C(232, 214, 70),
+            new Piel { Nombre = "Samantha", Pelo = C(14, 14, 17), Ojo = C(200, 240, 60), Cerrado = C(200, 240, 60),
+                Bigote = Color.FromArgb(230, 225, 225, 225), Detalle = Color.FromArgb(220, 240, 240, 240), Nariz = C(240, 140, 160) },
+            new Piel { Nombre = "Mephisto", Pelo = C(14, 14, 17), Pecho = C(246, 246, 242), Hocico = true, CorazonPecho = true, Ojo = C(232, 214, 70),
+                Cerrado = C(232, 214, 70), Bigote = C(165, 165, 172), Detalle = C(70, 70, 76), Nariz = C(240, 140, 160) },
+            new Piel { Nombre = "Lucifer", Pelo = C(118, 124, 134), Pecho = C(246, 246, 242), Ojo = C(218, 202, 72),
+                Cerrado = C(40, 42, 48), Bigote = C(250, 250, 250), Detalle = C(44, 46, 52), Nariz = C(228, 140, 156), OrejaInt = C(236, 172, 180) },
+            new Piel { Nombre = "Anvorgueso", Pelo = C(14, 14, 17), Pecho = C(246, 246, 242), Ojo = C(232, 214, 70),
                 Cerrado = C(232, 214, 70), Bigote = C(235, 235, 240), Detalle = C(70, 70, 76), Nariz = C(240, 140, 160) },
+            new Piel { Nombre = "Tigrito", Pelo = C(132, 94, 62), Rayas = C(68, 45, 28), Ojo = C(156, 206, 84),
+                Cerrado = C(52, 32, 20), Bigote = C(250, 246, 238), Detalle = C(52, 32, 20), Nariz = C(204, 122, 112), OrejaInt = C(222, 164, 152) },
+            new Piel { Nombre = "Naranjoso", Pelo = C(240, 150, 62), Rayas = C(196, 98, 32), Ojo = C(150, 210, 80),
+                Cerrado = C(95, 48, 22), Bigote = C(255, 250, 240), Detalle = C(110, 55, 28), Nariz = C(236, 120, 140), OrejaInt = C(250, 178, 170) },
         };
     }
 
