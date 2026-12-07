@@ -14,14 +14,14 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Michi")]
 [assembly: AssemblyCompany("Ctrl + Save Design Studio")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Ctrl + Save Design Studio. Todos los derechos reservados.")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyFileVersion("1.2.1.0")]
 
 namespace MichiSetup
 {
     static class Instalacion
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
         public const string ClaveRun = @"Software\Microsoft\Windows\CurrentVersion\Run";
         public const string ClaveDesinstalar = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Michi";
         public const string Repo = "https://github.com/ctrolsave/Michi";
