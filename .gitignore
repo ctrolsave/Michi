@@ -1,8 +1,6 @@
 dist/
 *.exe
 *.part
-CLAUDE.md
-.claude/
 # Claves privadas de firma: nunca se suben
 *.pfx
 *.p12
